@@ -1,47 +1,48 @@
 # 30 Days of Python Math
 
-Open-access 30-day curriculum for learning mathematics through Python code, interactive `<canvas>` visualizations, and deterministic in-browser verification.
+Interactive 30-day web curriculum teaching mathematics through Python code, `<canvas>` visuals, and deterministic in-browser checks.
 
-- **Live URL**: [https://python-math.nealfrazier.tech/](https://python-math.nealfrazier.tech/)
-- **Repository**: [https://github.com/1nc0gn30/30-Days-of-Python-Math](https://github.com/1nc0gn30/30-Days-of-Python-Math)
-- **Author**: Neal Frazier Tech (`@1nc0gn30`) • [NullAI Platform](https://nullai.tech)
+## What It Does
 
-## What It Includes
+- **30 Structured Lessons across 4 Phases**: Covers Days 1–7 (Foundations: arithmetic, exponents, `int`/`float`/`complex`, `fractions.Fraction`, linear equations, functions), Days 8–16 (Geometry & Trig: sequences, coordinate graphing, Pythagorean theorem, trig, logarithms), Days 17–25 (Stats & Linear Algebra: mean/median/mode, variance, Monte Carlo probability, combinatorics, vectors, 2D matrices), and Days 26–30 (Calculus & Capstone: limits, derivatives, Riemann sums, multi-function solver).
+- **Zero-Backend Python Math Sandbox**: Executes Python math code in the browser (`src/lib/pythonMathEngine.ts`) with support for `math`, `fractions.Fraction`, `statistics`, seeded `random`, complex numbers, `def`, loops, list comprehensions, f-strings, and deterministic challenge grading.
+- **4-Mode `<canvas>` Math Visualizer**: Renders a Function & Calculus plotter (`f(x)`, tangent line `f'(x)`, Riemann rectangles), 2D Vector & 2×2 Matrix transformation grid, Geometry & Unit Circle explorer, and Probability & Statistics Monte Carlo histogram.
+- **60 Concept Check Quiz Questions**: Pairs lessons with interactive concept checks (`src/components/QuizPanel.tsx`).
 
-- **30 Structured Lessons across 4 Phases**:
-  - **Days 1–7 (Foundations)**: Arithmetic, exponents & roots, algebraic expressions, `int`/`float`/`complex` types, exact `fractions.Fraction`, linear equations, functions as maps.
-  - **Days 8–16 (Geometry & Trig)**: Lists & sequences, sums & products, coordinate graphing, Pythagorean theorem, 2D/3D geometry, trigonometry, radians vs degrees, logarithms & exponentials.
-  - **Days 17–25 (Stats & Linear Algebra)**: Mean, median & mode, variance & standard deviation, Monte Carlo probability simulation, combinatorics (`math.perm`, `math.comb`), vectors, dot products, 2D matrices & matrix addition.
-  - **Days 26–30 (Calculus & Capstone)**: Numerical limits, rates of change, finite-difference derivatives, Riemann sum integration, and a multi-function math solver capstone.
-- **Zero-Backend Python Math Sandbox (`src/lib/pythonMathEngine.ts`)**: Runs Python math code directly in the browser with support for `math`, `fractions.Fraction`, `statistics`, seeded `random`, complex numbers, `def`, loops, list comprehensions, f-strings, and deterministic challenge grading—no API keys or server calls required.
-- **4-Mode Interactive `<canvas>` Math Visualizer (`src/components/MathVisualizer.tsx`)**:
-  - Function & Calculus plotter with custom `f(x)` input, tangent line `f'(x)`, and Riemann sum rectangles.
-  - 2D Vector & 2×2 Matrix transformation grid with live dot product, angle, magnitude, and determinant.
-  - Geometry & Unit Circle explorer for Pythagorean triangles and degree/radian trig projections.
-  - Probability & Statistics Monte Carlo histogram and combinatorics calculator.
-- **60 Concept Check Quiz Questions**: 2 multiple-choice questions per day with instant explanations, persisted locally via `localStorage` alongside code drafts and completed days.
+## Tech Stack & Structure
 
-## Local Development
+- **Framework**: React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4
+- **Editor & Visuals**: `prismjs`, `react-simple-code-editor`, Motion 12, Lucide React, HTML5 `<canvas>`
+- **Testing & Hosting**: `tsx` test runner, Netlify SPA config (`netlify.toml`, `public/_redirects`)
+
+| Path | Purpose |
+| --- | --- |
+| `src/data/curriculum.ts`, `src/data/fallbackLessons.ts` | 30-day curriculum definitions and fallback lesson data |
+| `src/lib/pythonMathEngine.ts` | In-browser Python math evaluator and challenge grader |
+| `src/components/CodeEditor.tsx` | Prism-highlighted Python editor |
+| `src/components/MathVisualizer.tsx` | 4-mode interactive `<canvas>` visualizer |
+| `src/components/QuizPanel.tsx` | 60-question concept check interface |
+| `tests/curriculum-and-engine.test.ts` | Curriculum integrity and math engine tests |
+
+## Quickstart
 
 ```bash
+git clone https://github.com/1nc0gn30/30-Days-of-Python-Math.git
+cd 30-Days-of-Python-Math
 npm install
+
+# Start Vite dev server on port 3000
 npm run dev
+
+# Run TypeScript check and curriculum/engine tests
+npm run lint
+npm test
+
+# Build and preview production bundle
+npm run build
+npm run preview
 ```
 
-App serves on `http://localhost:3000`.
+---
 
-## Testing & Verification
-
-```bash
-npm run lint   # TypeScript typecheck (tsc --noEmit)
-npm test       # Runs all 30 example + solution tests, math engine unit tests, and SEO/Netlify guardrails
-npm run build  # Production Vite build to dist/
-```
-
-## Deployment (Netlify)
-
-Configured in `netlify.toml` and `public/_redirects`:
-
-- Build command: `npm run build`
-- Publish directory: `dist`
-- Security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) and SPA catch-all redirect (`/* -> /index.html 200`).
+Engineered by Neal Frazier Tech ([@1nc0gn30](https://github.com/1nc0gn30)) • [NullAI Platform](https://nullai.tech)
