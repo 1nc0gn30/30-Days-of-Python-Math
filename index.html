@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>30 Days of Python Math — Interactive Curriculum &amp; Visual Sandbox</title>
+    <title>Learn Math with Python — Free 30-Day Interactive Course</title>
     <meta
       name="description"
-      content="Free, open-access 30-day curriculum teaching algebra, geometry, trigonometry, statistics, linear algebra, and calculus through Python code, interactive canvas visualizers, and local verification."
+      content="Learn algebra, geometry, trigonometry, statistics, linear algebra, and calculus with Python in 30 days. Interactive canvas graphs and local sandbox."
     />
     <meta
       name="keywords"
@@ -24,10 +24,10 @@
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://python-math.nealfrazier.tech/" />
-    <meta property="og:title" content="30 Days of Python Math — Interactive Curriculum &amp; Visual Sandbox" />
+    <meta property="og:title" content="Learn Math with Python — Free 30-Day Interactive Course" />
     <meta
       property="og:description"
-      content="Master 30 days of practical mathematics with an in-browser Python math sandbox, live function/vector/geometry/stats visualizers, and 60 concept quizzes."
+      content="Learn algebra, geometry, trigonometry, statistics, linear algebra, and calculus with Python in 30 days. Interactive canvas graphs and local sandbox."
     />
     <meta property="og:image" content="https://python-math.nealfrazier.tech/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -39,12 +39,27 @@
     <meta name="twitter:site" content="@1nc0gn30" />
     <meta name="twitter:creator" content="@1nc0gn30" />
     <meta name="twitter:url" content="https://python-math.nealfrazier.tech/" />
-    <meta name="twitter:title" content="30 Days of Python Math — Interactive Curriculum &amp; Visual Sandbox" />
+    <meta name="twitter:title" content="Learn Math with Python — Free 30-Day Interactive Course" />
     <meta
       name="twitter:description"
-      content="Free 30-day Python math curriculum with instant in-browser code execution, canvas visualizers, and local progress tracking."
+      content="Learn algebra, geometry, trigonometry, statistics, linear algebra, and calculus with Python in 30 days. Interactive canvas graphs and local sandbox."
     />
     <meta name="twitter:image" content="https://python-math.nealfrazier.tech/og-image.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <!-- Structured Data (SEO & AEO) -->
     <script type="application/ld+json">
@@ -53,11 +68,13 @@
         "@graph": [
           {
             "@type": "WebApplication",
+            "@id": "https://python-math.nealfrazier.tech/#app",
             "name": "30 Days of Python Math",
             "url": "https://python-math.nealfrazier.tech/",
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Any (Web Browser)",
             "browserRequirements": "Requires JavaScript and HTML5 Canvas",
+            "isAccessibleForFree": true,
             "description": "An interactive 30-day Python mathematics curriculum featuring a deterministic client-side Python math sandbox, live canvas visualizers for functions, vectors, geometry, and statistics, plus 60 concept check questions.",
             "offers": {
               "@type": "Offer",
@@ -77,19 +94,34 @@
           },
           {
             "@type": "Course",
-            "name": "30 Days of Python Math",
+            "@id": "https://python-math.nealfrazier.tech/#course",
+            "name": "Learn Math with Python — Free 30-Day Interactive Course",
             "description": "A 30-day self-paced course covering arithmetic, algebra, functions, geometry, trigonometry, statistics, probability, vectors, matrices, limits, derivatives, and numerical integration in Python.",
             "url": "https://python-math.nealfrazier.tech/",
             "provider": {
               "@type": "Organization",
               "name": "Neal Frazier Tech",
-              "sameAs": "https://github.com/1nc0gn30/30-Days-of-Python-Math"
+              "sameAs": "https://nullai.tech"
             },
+            "educationalLevel": "Beginner to Intermediate",
             "isAccessibleForFree": true,
-            "numberOfCredits": 0
+            "inLanguage": "en",
+            "numberOfCredits": 0,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "category": "Free"
+            },
+            "hasCourseInstance": {
+              "@type": "CourseInstance",
+              "courseMode": "online",
+              "courseWorkload": "PT15H"
+            }
           },
           {
             "@type": "FAQPage",
+            "@id": "https://python-math.nealfrazier.tech/#faq",
             "mainEntity": [
               {
                 "@type": "Question",
@@ -120,11 +152,12 @@
         ]
       }
     </script>
-      <link rel="stylesheet" href="/a11y/universal-a11y-i18n.css" />
+    <link rel="stylesheet" href="/a11y/universal-a11y-i18n.css" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="/a11y/universal-a11y-i18n.css" /></noscript>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-      <script defer src="/a11y/universal-a11y-i18n.js"></script>
+    <script defer src="/a11y/universal-a11y-i18n.js"></script>
   </body>
 </html>

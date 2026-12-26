@@ -48,7 +48,7 @@ export function CodeEditor({ code, onChange }: CodeEditorProps) {
         style={{ scrollbarWidth: 'none' }}
         className="flex items-center gap-1.5 px-2.5 py-2 bg-[#0D121C] border-b border-white/10 overflow-x-auto [&::-webkit-scrollbar]:hidden"
       >
-        <span className="text-[10px] font-mono uppercase tracking-wider text-white/40 shrink-0 mr-0.5">
+        <span className="text-[10px] font-mono uppercase tracking-wider text-white/75 shrink-0 mr-0.5">
           Keys
         </span>
         {QUICK_KEYS.map((item) => (
@@ -81,6 +81,9 @@ export function CodeEditor({ code, onChange }: CodeEditorProps) {
           ))}
         </div>
         <div className="flex-1 min-w-0 overflow-x-auto">
+          <label htmlFor="python-math-editor" className="sr-only">
+            Python math code editor
+          </label>
           <Editor
             value={code}
             onValueChange={onChange}

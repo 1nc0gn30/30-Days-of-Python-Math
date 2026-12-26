@@ -1,23 +1,54 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { curriculum, getLessonByDay, type CurriculumPhase } from './data/curriculum';
-import { runPythonMath, verifyChallenge, type VerificationResult } from './lib/pythonMathEngine';
-import { CodeEditor } from './components/CodeEditor';
-import { MathVisualizer } from './components/MathVisualizer';
+import type { VerificationResult } from './lib/pythonMathEngine';
 import { QuizPanel } from './components/QuizPanel';
-import { CommuteDrill } from './components/CommuteDrill';
-import { PocketCheatSheet } from './components/PocketCheatSheet';
-import { InteractiveVisualizerLab } from './components/InteractiveVisualizerLab';
-import {
-  MATH_DRILL_CARDS,
-  MATH_DRILL_STORAGE_KEY,
-  DEFAULT_MATH_DRILL_STATE,
-  loadMathDrillState,
-  saveMathDrillState,
-  applyMathSm2Review,
-  getDueMathCards,
-  type MathDrillState,
-  type ReviewRating,
-} from './data/dailyToolkit';
+import type { MathDrillState, ReviewRating } from './data/dailyToolkit';
+
+const MATH_DRILL_STORAGE_KEY = 'pythonMathCommuteDrill_v1';
+const TOTAL_MATH_DRILL_CARDS = 24;
+const DEFAULT_MATH_DRILL_STATE: MathDrillState = {
+  cards: {},
+  totalReviewed: 0,
+  totalCorrect: 0,
+  drillXp: 0,
+  sessionStreak: 0,
+  bestSessionStreak: 0,
+};
+
+function loadMathDrillState(): MathDrillState {
+  if (typeof window === 'undefined') return DEFAULT_MATH_DRILL_STATE;
+  try {
+    const raw = localStorage.getItem(MATH_DRILL_STORAGE_KEY);
+    if (!raw) return DEFAULT_MATH_DRILL_STATE;
+    const parsed = JSON.parse(raw) as Partial<MathDrillState>;
+    return {
+      cards: parsed.cards && typeof parsed.cards === 'object' ? parsed.cards : {},
+      totalReviewed: Number(parsed.totalReviewed) || 0,
+      totalCorrect: Number(parsed.totalCorrect) || 0,
+      drillXp: Number(parsed.drillXp) || 0,
+      sessionStreak: Number(parsed.sessionStreak) || 0,
+      bestSessionStreak: Number(parsed.bestSessionStreak) || 0,
+    };
+  } catch {
+    return DEFAULT_MATH_DRILL_STATE;
+  }
+}
+
+const CodeEditor = lazy(() =>
+  import('./components/CodeEditor').then(m => ({ default: m.CodeEditor }))
+);
+const MathVisualizer = lazy(() =>
+  import('./components/MathVisualizer').then(m => ({ default: m.MathVisualizer }))
+);
+const CommuteDrill = lazy(() =>
+  import('./components/CommuteDrill').then(m => ({ default: m.CommuteDrill }))
+);
+const PocketCheatSheet = lazy(() =>
+  import('./components/PocketCheatSheet').then(m => ({ default: m.PocketCheatSheet }))
+);
+const InteractiveVisualizerLab = lazy(() =>
+  import('./components/InteractiveVisualizerLab').then(m => ({ default: m.InteractiveVisualizerLab }))
+);
 import {
   BookOpen,
   BookMarked,
@@ -51,6 +82,18 @@ const LAST_DAY_KEY = 'pythonMathLastDay_v2';
 const CODE_DRAFT_PREFIX = 'pythonMathDraftDay_';
 const STRIPE_COFFEE_URL = 'https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X';
 const SOLANA_TIP_ADDRESS = 'GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK';
+
+const LEARNING_NETWORK = [
+  { label: 'C in 30 Days', href: 'https://c-in-30.nealfrazier.tech' },
+  { label: 'AI Mastery', href: 'https://ai-mastery.nealfrazier.tech' },
+  { label: 'Python 30', href: 'https://python-30.nealfrazier.tech' },
+  { label: 'Python Math', href: 'https://python-math.nealfrazier.tech', current: true },
+  { label: 'Linux 30', href: 'https://30-days-linux-fundamentals.nealfrazier.tech' },
+  { label: 'PowerShell 30', href: 'https://learn-powershell-in-30-days.nealfrazier.tech' },
+  { label: 'JS Mastery', href: 'https://js-mastery-zero-to-hero.nealfrazier.tech' },
+  { label: 'CISA & GRC', href: 'https://cisa-grc-study-portal.nealfrazier.tech' },
+  { label: 'Stripe Mastery', href: 'https://stripe-mastery-hub.nealfrazier.tech' },
+] as const;
 
 interface StreakState {
   current: number;
@@ -150,8 +193,9 @@ export default function App() {
     });
   };
 
-  // Run starter code cleanly on day change
+  // Run starter code cleanly on day change (lazy-loads interpreter off initial paint)
   useEffect(() => {
+    let cancelled = false;
     try {
       localStorage.setItem(LAST_DAY_KEY, JSON.stringify(lesson.day));
     } catch {
@@ -163,10 +207,16 @@ export default function App() {
     setVerification(null);
     setShowHint(false);
 
-    const preview = runPythonMath(initialCode);
-    setRunOutput(preview.output);
-    setRunError(!preview.ok);
-    setRunMs(preview.durationMs);
+    void import('./lib/pythonMathEngine').then(({ runPythonMath }) => {
+      if (cancelled) return;
+      const preview = runPythonMath(initialCode);
+      setRunOutput(preview.output);
+      setRunError(!preview.ok);
+      setRunMs(preview.durationMs);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [lesson]);
 
   const handleCodeChange = (nextCode: string) => {
@@ -187,55 +237,65 @@ export default function App() {
 
   const handleDrillReview = (cardId: string, rating: ReviewRating) => {
     touchStreak();
-    setDrillState(prev => {
-      const { next } = applyMathSm2Review(prev, cardId, rating);
-      saveMathDrillState(next);
-      return next;
+    void import('./data/dailyToolkit').then(({ applyMathSm2Review, saveMathDrillState }) => {
+      setDrillState(prev => {
+        const { next } = applyMathSm2Review(prev, cardId, rating);
+        saveMathDrillState(next);
+        return next;
+      });
     });
   };
 
   const handleRunPython = () => {
     touchStreak();
-    const result = runPythonMath(userCode);
-    setRunOutput(result.output);
-    setRunError(!result.ok);
-    setRunMs(result.durationMs);
+    void import('./lib/pythonMathEngine').then(({ runPythonMath }) => {
+      const result = runPythonMath(userCode);
+      setRunOutput(result.output);
+      setRunError(!result.ok);
+      setRunMs(result.durationMs);
+    });
   };
 
   const handleCheckChallenge = () => {
     touchStreak();
-    const result = runPythonMath(userCode);
-    setRunOutput(result.output);
-    setRunError(!result.ok);
-    setRunMs(result.durationMs);
+    void import('./lib/pythonMathEngine').then(({ runPythonMath, verifyChallenge }) => {
+      const result = runPythonMath(userCode);
+      setRunOutput(result.output);
+      setRunError(!result.ok);
+      setRunMs(result.durationMs);
 
-    const verdict = verifyChallenge(userCode, result, lesson.checkRule);
-    setVerification(verdict);
+      const verdict = verifyChallenge(userCode, result, lesson.checkRule);
+      setVerification(verdict);
 
-    if (verdict.passed) {
-      setCompletedDays(prev => {
-        const next = Array.from(new Set([...prev, lesson.day])).sort((a, b) => a - b);
-        localStorage.setItem(COMPLETED_KEY, JSON.stringify(next));
-        return next;
-      });
-    }
+      if (verdict.passed) {
+        setCompletedDays(prev => {
+          const next = Array.from(new Set([...prev, lesson.day])).sort((a, b) => a - b);
+          localStorage.setItem(COMPLETED_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
+    });
   };
 
   const handleResetStarter = () => {
     handleCodeChange(lesson.codeExample);
     setVerification(null);
-    const result = runPythonMath(lesson.codeExample);
-    setRunOutput(result.output);
-    setRunError(!result.ok);
-    setRunMs(result.durationMs);
+    void import('./lib/pythonMathEngine').then(({ runPythonMath }) => {
+      const result = runPythonMath(lesson.codeExample);
+      setRunOutput(result.output);
+      setRunError(!result.ok);
+      setRunMs(result.durationMs);
+    });
   };
 
   const handleLoadSolution = () => {
     handleCodeChange(lesson.solutionCode);
-    const result = runPythonMath(lesson.solutionCode);
-    setRunOutput(result.output);
-    setRunError(!result.ok);
-    setRunMs(result.durationMs);
+    void import('./lib/pythonMathEngine').then(({ runPythonMath }) => {
+      const result = runPythonMath(lesson.solutionCode);
+      setRunOutput(result.output);
+      setRunError(!result.ok);
+      setRunMs(result.durationMs);
+    });
   };
 
   const handleSelectQuizAnswer = (key: string, optionIndex: number) => {
@@ -339,10 +399,13 @@ export default function App() {
     return score;
   }, [quizAnswers]);
 
-  const dueDrillCount = useMemo(
-    () => getDueMathCards(MATH_DRILL_CARDS, drillState).length,
-    [drillState]
-  );
+  const dueDrillCount = useMemo(() => {
+    const now = Date.now();
+    const snoozed = Object.values(drillState.cards).filter(
+      (c): c is { nextReviewAt: number } => Boolean(c && typeof (c as { nextReviewAt?: number }).nextReviewAt === 'number' && (c as { nextReviewAt: number }).nextReviewAt > now)
+    ).length;
+    return Math.max(0, TOTAL_MATH_DRILL_CARDS - snoozed);
+  }, [drillState]);
 
   const completionPct = Math.round((completedDays.length / curriculum.length) * 100);
   const totalXp = completedDays.length * 100 + totalQuizCorrect * 15 + drillState.drillXp;
@@ -685,12 +748,22 @@ export default function App() {
           </nav>
 
           {activeView === 'drill' && (
-            <CommuteDrill state={drillState} onReview={handleDrillReview} />
+            <Suspense fallback={<div className="p-6 text-xs font-mono text-white/70">Loading 5-Minute Drill...</div>}>
+              <CommuteDrill state={drillState} onReview={handleDrillReview} />
+            </Suspense>
           )}
 
-          {activeView === 'visualizer' && <InteractiveVisualizerLab />}
+          {activeView === 'visualizer' && (
+            <Suspense fallback={<div className="p-6 text-xs font-mono text-white/70">Loading Visualizer Studio...</div>}>
+              <InteractiveVisualizerLab />
+            </Suspense>
+          )}
 
-          {activeView === 'cheatsheet' && <PocketCheatSheet />}
+          {activeView === 'cheatsheet' && (
+            <Suspense fallback={<div className="p-6 text-xs font-mono text-white/70">Loading Cheat Sheet...</div>}>
+              <PocketCheatSheet />
+            </Suspense>
+          )}
 
           {activeView === 'lesson' && (
             <>
@@ -771,7 +844,9 @@ export default function App() {
                 </ul>
               </section>
 
-              <MathVisualizer preset={lesson.visualizer} day={lesson.day} />
+              <Suspense fallback={<div className="rounded-xl border border-white/10 bg-[#0E1117] h-[340px]" />}>
+                <MathVisualizer preset={lesson.visualizer} day={lesson.day} />
+              </Suspense>
 
               <QuizPanel
                 day={lesson.day}
@@ -887,7 +962,9 @@ export default function App() {
                   </div>
                 </div>
 
-                <CodeEditor code={userCode} onChange={handleCodeChange} />
+                <Suspense fallback={<div className="rounded-lg border border-white/15 bg-[#090C12] min-h-[268px]" />}>
+                  <CodeEditor code={userCode} onChange={handleCodeChange} />
+                </Suspense>
 
                 {/* Instant Console Output */}
                 <div className="rounded-lg border border-white/10 bg-[#07090D] overflow-hidden">
@@ -950,52 +1027,76 @@ export default function App() {
 
         {/* Clean Attribution & Open Support Footer */}
         <footer className="mt-8 border-t border-white/10 bg-[#0B0E14]/90 px-4 sm:px-6 lg:px-10 py-6">
-          <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-white/60">
-            <div className="space-y-1">
-              <p className="text-white/85 font-medium">
-                Engineered by Neal Frazier Tech (
-                <a
-                  href="https://github.com/1nc0gn30/30-Days-of-Python-Math"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#F27D26] hover:underline"
-                >
-                  @1nc0gn30
-                </a>
-                ) •{' '}
-                <a
-                  href="https://nullai.tech"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-white/80 hover:text-white underline decoration-white/30"
-                >
-                  NullAI Platform
-                </a>
+          <div className="max-w-6xl mx-auto space-y-5 text-xs text-white/70">
+            <nav aria-label="Free 30-Day Learning Network" className="space-y-2 pb-4 border-b border-white/10">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                Free 30-Day Learning Network
               </p>
-              <p className="text-[11px] font-mono text-white/45">
-                100% free, open-access educational curriculum. All code execution and progress run locally in your browser.
-              </p>
-            </div>
+              <div className="flex flex-wrap gap-1.5">
+                {LEARNING_NETWORK.map(course => (
+                  <a
+                    key={course.href}
+                    href={course.href}
+                    aria-current={'current' in course ? 'page' : undefined}
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono border transition-colors ${
+                      'current' in course
+                        ? 'bg-[#F27D26]/20 text-[#FFB37B] border-[#F27D26]/50 font-semibold'
+                        : 'bg-white/[0.04] text-white/80 border-white/15 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {course.label}
+                  </a>
+                ))}
+              </div>
+            </nav>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <a
-                href={STRIPE_COFFEE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[#F27D26]/15 hover:bg-[#F27D26]/25 border border-[#F27D26]/40 text-xs font-mono text-[#F27D26] transition-colors"
-              >
-                <Coffee className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Buy Us a Coffee</span>
-              </a>
-              <button
-                type="button"
-                onClick={handleCopySolana}
-                className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-mono text-white/75 transition-colors"
-                title={`Copy Solana tip address: ${SOLANA_TIP_ADDRESS}`}
-              >
-                {copiedSol ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-white/50" />}
-                <span>{copiedSol ? 'Solana Copied' : `SOL: ${SOLANA_TIP_ADDRESS.slice(0, 6)}...${SOLANA_TIP_ADDRESS.slice(-4)}`}</span>
-              </button>
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-white/90 font-medium">
+                  Engineered by Neal Frazier Tech (
+                  <a
+                    href="https://github.com/1nc0gn30/30-Days-of-Python-Math"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#FFA25B] hover:underline"
+                  >
+                    @1nc0gn30
+                  </a>
+                  ) •{' '}
+                  <a
+                    href="https://nullai.tech"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-white/85 hover:text-white underline decoration-white/30"
+                  >
+                    NullAI Platform
+                  </a>
+                </p>
+                <p className="text-[11px] font-mono text-white/65">
+                  100% free, open-access educational curriculum. All code execution and progress run locally in your browser.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={STRIPE_COFFEE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[#F27D26]/15 hover:bg-[#F27D26]/25 border border-[#F27D26]/40 text-xs font-mono text-[#FFB37B] transition-colors"
+                >
+                  <Coffee className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Buy Us a Coffee</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopySolana}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-mono text-white/85 transition-colors"
+                  title={`Copy Solana tip address: ${SOLANA_TIP_ADDRESS}`}
+                >
+                  {copiedSol ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-white/70" />}
+                  <span>{copiedSol ? 'Solana Copied' : `SOL: ${SOLANA_TIP_ADDRESS.slice(0, 6)}...${SOLANA_TIP_ADDRESS.slice(-4)}`}</span>
+                </button>
+              </div>
             </div>
           </div>
         </footer>
