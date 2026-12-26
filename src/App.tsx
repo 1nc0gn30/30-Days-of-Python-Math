@@ -4,8 +4,23 @@ import { runPythonMath, verifyChallenge, type VerificationResult } from './lib/p
 import { CodeEditor } from './components/CodeEditor';
 import { MathVisualizer } from './components/MathVisualizer';
 import { QuizPanel } from './components/QuizPanel';
+import { CommuteDrill } from './components/CommuteDrill';
+import { PocketCheatSheet } from './components/PocketCheatSheet';
+import { InteractiveVisualizerLab } from './components/InteractiveVisualizerLab';
+import {
+  MATH_DRILL_CARDS,
+  MATH_DRILL_STORAGE_KEY,
+  DEFAULT_MATH_DRILL_STATE,
+  loadMathDrillState,
+  saveMathDrillState,
+  applyMathSm2Review,
+  getDueMathCards,
+  type MathDrillState,
+  type ReviewRating,
+} from './data/dailyToolkit';
 import {
   BookOpen,
+  BookMarked,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -13,23 +28,52 @@ import {
   Coffee,
   Copy,
   Check,
+  Download,
   ExternalLink,
   Eye,
+  Flame,
   Lightbulb,
   Menu,
   Play,
   RotateCcw,
   Search,
   Sigma,
+  SlidersHorizontal,
   Terminal,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 
 const COMPLETED_KEY = 'pythonMathCompletedDays_v2';
 const QUIZ_KEY = 'pythonMathQuizAnswers_v2';
+const STREAK_KEY = 'pythonMathStreak_v2';
+const LAST_DAY_KEY = 'pythonMathLastDay_v2';
 const CODE_DRAFT_PREFIX = 'pythonMathDraftDay_';
 const STRIPE_COFFEE_URL = 'https://buy.stripe.com/3cIfZg27PdKo2D64Ocfw40X';
 const SOLANA_TIP_ADDRESS = 'GG2eQbVh8ut1BK6j1A2tz7pSySdLpD38BgyEhGcxdXoK';
+
+interface StreakState {
+  current: number;
+  best: number;
+  lastActiveDate: string;
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function advanceStreak(prev: StreakState): StreakState {
+  const today = todayIso();
+  if (prev.lastActiveDate === today) return prev;
+  if (!prev.lastActiveDate) {
+    return { current: 1, best: Math.max(1, prev.best), lastActiveDate: today };
+  }
+  const prevMs = new Date(`${prev.lastActiveDate}T00:00:00Z`).getTime();
+  const todayMs = new Date(`${today}T00:00:00Z`).getTime();
+  const diff = Math.round((todayMs - prevMs) / 86400000);
+  const current = diff === 1 ? prev.current + 1 : 1;
+  return { current, best: Math.max(prev.best, current), lastActiveDate: today };
+}
 
 const PHASES: ('All' | CurriculumPhase)[] = [
   'All',
@@ -49,7 +93,10 @@ function safeReadJson<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [selectedDay, setSelectedDay] = useState<number>(1);
+  const [selectedDay, setSelectedDay] = useState<number>(() => {
+    const saved = safeReadJson<number>(LAST_DAY_KEY, 1);
+    return Number.isInteger(saved) && saved >= 1 && saved <= 30 ? saved : 1;
+  });
   const [phaseFilter, setPhaseFilter] = useState<'All' | CurriculumPhase>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -63,6 +110,18 @@ export default function App() {
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>(() =>
     safeReadJson<Record<string, number>>(QUIZ_KEY, {})
   );
+
+  const [streak, setStreak] = useState<StreakState>(() =>
+    safeReadJson<StreakState>(STREAK_KEY, { current: 1, best: 1, lastActiveDate: todayIso() })
+  );
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [exportedFlash, setExportedFlash] = useState(false);
+  const [activeView, setActiveView] = useState<'lesson' | 'drill' | 'visualizer' | 'cheatsheet'>(() => {
+    if (typeof window === 'undefined') return 'lesson';
+    const v = new URLSearchParams(window.location.search).get('view');
+    return v === 'drill' || v === 'cheatsheet' || v === 'visualizer' ? v : 'lesson';
+  });
+  const [drillState, setDrillState] = useState<MathDrillState>(() => loadMathDrillState());
 
   const lesson = useMemo(() => getLessonByDay(selectedDay), [selectedDay]);
 
@@ -79,8 +138,25 @@ export default function App() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedSol, setCopiedSol] = useState(false);
 
+  const touchStreak = () => {
+    setStreak(prev => {
+      const next = advanceStreak(prev);
+      try {
+        localStorage.setItem(STREAK_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
   // Run starter code cleanly on day change
   useEffect(() => {
+    try {
+      localStorage.setItem(LAST_DAY_KEY, JSON.stringify(lesson.day));
+    } catch {
+      // Ignore storage error
+    }
     const savedDraft = localStorage.getItem(`${CODE_DRAFT_PREFIX}${lesson.day}`);
     const initialCode = savedDraft ?? lesson.codeExample;
     setUserCode(initialCode);
@@ -104,11 +180,22 @@ export default function App() {
 
   const handleSelectDay = (day: number) => {
     setSelectedDay(day);
+    setActiveView('lesson');
     setIsSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleDrillReview = (cardId: string, rating: ReviewRating) => {
+    touchStreak();
+    setDrillState(prev => {
+      const { next } = applyMathSm2Review(prev, cardId, rating);
+      saveMathDrillState(next);
+      return next;
+    });
+  };
+
   const handleRunPython = () => {
+    touchStreak();
     const result = runPythonMath(userCode);
     setRunOutput(result.output);
     setRunError(!result.ok);
@@ -116,6 +203,7 @@ export default function App() {
   };
 
   const handleCheckChallenge = () => {
+    touchStreak();
     const result = runPythonMath(userCode);
     setRunOutput(result.output);
     setRunError(!result.ok);
@@ -151,11 +239,61 @@ export default function App() {
   };
 
   const handleSelectQuizAnswer = (key: string, optionIndex: number) => {
+    touchStreak();
     setQuizAnswers(prev => {
       const next = { ...prev, [key]: optionIndex };
       localStorage.setItem(QUIZ_KEY, JSON.stringify(next));
       return next;
     });
+  };
+
+  const handleExportProgress = () => {
+    const payload = {
+      app: '30-Days-of-Python-Math',
+      exportedAt: new Date().toISOString(),
+      selectedDay,
+      completedDays,
+      quizAnswers,
+      drillState,
+      streak,
+      totalXp
+    };
+    const json = JSON.stringify(payload, null, 2);
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `30-days-python-math-progress-${todayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      void navigator.clipboard?.writeText(json).catch(() => {});
+    }
+    setExportedFlash(true);
+    setTimeout(() => setExportedFlash(false), 1800);
+  };
+
+  const handleResetAllProgress = () => {
+    setCompletedDays([]);
+    setQuizAnswers({});
+    setDrillState(DEFAULT_MATH_DRILL_STATE);
+    setStreak({ current: 1, best: 1, lastActiveDate: todayIso() });
+    setConfirmReset(false);
+    try {
+      localStorage.removeItem(COMPLETED_KEY);
+      localStorage.removeItem('completedMathDays');
+      localStorage.removeItem(QUIZ_KEY);
+      localStorage.removeItem(STREAK_KEY);
+      localStorage.removeItem(MATH_DRILL_STORAGE_KEY);
+      for (let d = 1; d <= 30; d++) {
+        localStorage.removeItem(`${CODE_DRAFT_PREFIX}${d}`);
+      }
+    } catch {
+      // Ignore storage error
+    }
   };
 
   const handleCopyCode = async () => {
@@ -201,7 +339,13 @@ export default function App() {
     return score;
   }, [quizAnswers]);
 
+  const dueDrillCount = useMemo(
+    () => getDueMathCards(MATH_DRILL_CARDS, drillState).length,
+    [drillState]
+  );
+
   const completionPct = Math.round((completedDays.length / curriculum.length) * 100);
+  const totalXp = completedDays.length * 100 + totalQuizCorrect * 15 + drillState.drillXp;
 
   return (
     <div className="min-h-screen bg-[#07090D] text-[#E8E6E1] font-sans antialiased flex flex-col lg:flex-row">
@@ -215,8 +359,8 @@ export default function App() {
             <div className="font-display text-sm font-semibold tracking-tight text-white truncate">
               30 Days of Python Math
             </div>
-            <div className="text-[11px] font-mono text-white/55">
-              Day {lesson.day}/30 · {completedDays.length} solved
+            <div className="text-[11px] font-mono text-white/55 truncate">
+              Day {lesson.day}/30 · {totalXp} XP · {streak.current}d
             </div>
           </div>
         </div>
@@ -273,7 +417,25 @@ export default function App() {
           </div>
 
           {/* Progress Readout */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-[#07090D] border border-white/10 px-2.5 py-2 flex items-center gap-2">
+                <Zap className="w-3.5 h-3.5 text-[#F27D26] shrink-0" aria-hidden="true" />
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-white/45 leading-none">XP</div>
+                  <div className="text-xs font-mono font-bold text-white mt-0.5">{totalXp}</div>
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#07090D] border border-white/10 px-2.5 py-2 flex items-center gap-2">
+                <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-white/45 leading-none">Streak</div>
+                  <div className="text-xs font-mono font-bold text-white mt-0.5">
+                    {streak.current} {streak.current === 1 ? 'day' : 'days'}
+                  </div>
+                </div>
+              </div>
+            </div>
             <div className="flex items-center justify-between text-xs font-mono text-white/65">
               <span>Challenges: {completedDays.length}/30</span>
               <span className="text-[#F27D26]">{completionPct}%</span>
@@ -287,6 +449,66 @@ export default function App() {
             <div className="text-[11px] font-mono text-white/45 flex items-center justify-between">
               <span>Quiz checks: {totalQuizCorrect}/60</span>
               <span className="text-emerald-400">100% Free & Local</span>
+            </div>
+
+            {/* Daily Pocket Tools */}
+            <div className="space-y-1.5 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView('drill');
+                    setIsSidebarOpen(false);
+                  }}
+                  className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                    activeView === 'drill'
+                      ? 'bg-[#F27D26] text-[#07090D] border-[#F27D26]'
+                      : 'bg-[#07090D] hover:bg-white/5 text-[#F27D26] border-[#F27D26]/35'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>5m Drill</span>
+                  {dueDrillCount > 0 && (
+                    <span
+                      className={`px-1 rounded text-[10px] ${
+                        activeView === 'drill' ? 'bg-black/20 text-[#07090D]' : 'bg-[#F27D26]/20 text-amber-200'
+                      }`}
+                    >
+                      {dueDrillCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView('cheatsheet');
+                    setIsSidebarOpen(false);
+                  }}
+                  className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                    activeView === 'cheatsheet'
+                      ? 'bg-[#38BDF8] text-[#07090D] border-[#38BDF8]'
+                      : 'bg-[#07090D] hover:bg-white/5 text-[#38BDF8] border-[#38BDF8]/35'
+                  }`}
+                >
+                  <BookMarked className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Cheat Sheet</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('visualizer');
+                  setIsSidebarOpen(false);
+                }}
+                className={`w-full min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                  activeView === 'visualizer'
+                    ? 'bg-emerald-400 text-[#07090D] border-emerald-400'
+                    : 'bg-[#07090D] hover:bg-white/5 text-emerald-300 border-emerald-400/35'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Visualizer Studio</span>
+              </button>
             </div>
           </div>
 
@@ -359,11 +581,119 @@ export default function App() {
             <p className="text-xs text-white/45 p-3 font-mono">No lessons match “{searchQuery}”.</p>
           )}
         </nav>
+
+        {/* Export & Reset Progress Footer */}
+        <div className="p-3 border-t border-white/10 bg-[#080B10] shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportProgress}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-sky-300 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{exportedFlash ? 'Exported!' : 'Export JSON'}</span>
+          </button>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              aria-label="Reset saved progress"
+              title="Reset saved progress"
+              className="inline-flex items-center justify-center px-3 py-2 min-h-[40px] rounded-lg bg-white/5 hover:bg-red-500/15 border border-white/10 text-xs font-mono text-white/60 hover:text-red-300 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleResetAllProgress}
+              onBlur={() => setConfirmReset(false)}
+              className="inline-flex items-center justify-center px-3 py-2 min-h-[40px] rounded-lg bg-red-600 hover:bg-red-500 text-xs font-mono font-semibold text-white transition-colors"
+            >
+              Confirm
+            </button>
+          )}
+        </div>
       </aside>
 
       {/* Main Content Workspace */}
       <main className="flex-1 min-w-0 flex flex-col coord-grid">
-        <div className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-8 space-y-6">
+        <div className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-5 lg:py-8 space-y-6">
+          {/* Quick Daily Utility Switcher Bar */}
+          <nav
+            aria-label="Workspace mode"
+            className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#0E1117] border border-white/10"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveView('lesson')}
+              className={`min-h-[40px] px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                activeView === 'lesson'
+                  ? 'bg-white/15 text-white'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Day {String(lesson.day).padStart(2, '0')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('drill')}
+              className={`min-h-[40px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                activeView === 'drill'
+                  ? 'bg-[#F27D26] text-[#07090D]'
+                  : 'text-[#F27D26] hover:bg-white/5'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">5m Drill</span>
+              <span className="sm:hidden">Drill</span>
+              {dueDrillCount > 0 && (
+                <span
+                  className={`hidden sm:inline px-1 rounded text-[10px] ${
+                    activeView === 'drill' ? 'bg-black/20 text-[#07090D]' : 'bg-[#F27D26]/20 text-amber-200'
+                  }`}
+                >
+                  {dueDrillCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('visualizer')}
+              className={`min-h-[40px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                activeView === 'visualizer'
+                  ? 'bg-emerald-400 text-[#07090D]'
+                  : 'text-emerald-300 hover:bg-white/5'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Visualizer</span>
+              <span className="sm:hidden">Graph</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('cheatsheet')}
+              className={`min-h-[40px] px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-mono font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
+                activeView === 'cheatsheet'
+                  ? 'bg-[#38BDF8] text-[#07090D]'
+                  : 'text-[#38BDF8] hover:bg-white/5'
+              }`}
+            >
+              <BookMarked className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Sheet</span>
+            </button>
+          </nav>
+
+          {activeView === 'drill' && (
+            <CommuteDrill state={drillState} onReview={handleDrillReview} />
+          )}
+
+          {activeView === 'visualizer' && <InteractiveVisualizerLab />}
+
+          {activeView === 'cheatsheet' && <PocketCheatSheet />}
+
+          {activeView === 'lesson' && (
+            <>
           {/* Top Lesson Header */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
             <div className="space-y-2 min-w-0">
@@ -408,11 +738,11 @@ export default function App() {
           </div>
 
           {/* Core Formula Strip */}
-          <div className="rounded-xl border border-[#F27D26]/25 bg-[#0E1117] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="rounded-xl border border-[#F27D26]/25 bg-[#0E1117] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
             <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#F27D26] shrink-0">
               Key Formula
             </span>
-            <code className="text-xs sm:text-sm font-mono text-white overflow-x-auto">
+            <code className="text-xs sm:text-sm font-mono text-white overflow-x-auto max-w-full block">
               {lesson.formula}
             </code>
           </div>
@@ -614,6 +944,8 @@ export default function App() {
               </section>
             </div>
           </div>
+            </>
+          )}
         </div>
 
         {/* Clean Attribution & Open Support Footer */}

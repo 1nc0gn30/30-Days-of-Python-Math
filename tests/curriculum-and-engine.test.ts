@@ -11,6 +11,13 @@ import {
   runPythonMath,
   verifyChallenge
 } from '../src/lib/pythonMathEngine';
+import {
+  FUNCTION_PRESETS,
+  MATRIX_PRESETS,
+  analyzeMatrix2x2,
+  interpolateMatrix,
+  simpsonIntegral,
+} from '../src/lib/linearAlgebra';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -99,6 +106,53 @@ print(abs(z))
 
     const area = riemannSum('x**2', 0, 3, 500, 'midpoint');
     assert.ok(Math.abs(area - 9) < 1e-3, `Expected integral ~9, got ${area}`);
+  });
+
+  it('Wave 3 Visualizer: evaluates all 6 function presets, Simpson integrals, and 2x2 matrix algebra accurately', () => {
+    assert.equal(FUNCTION_PRESETS.length, 6);
+    assert.equal(MATRIX_PRESETS.length, 6);
+
+    // exp(-x^2) at x=1 must equal exp(-1), not exp((-1)^2)
+    assert.ok(Math.abs(evaluateMathExpression('exp(-x^2)', 1) - Math.exp(-1)) < 1e-9);
+    assert.ok(Math.abs(evaluateMathExpression('cos(2*x)*x', 0.5) - Math.cos(1) * 0.5) < 1e-9);
+
+    for (const preset of FUNCTION_PRESETS) {
+      const y = evaluateMathExpression(preset.expression, preset.defaultX0);
+      assert.ok(Number.isFinite(y), `Preset ${preset.label} returned non-finite y`);
+      const area = simpsonIntegral(preset.expression, preset.defaultA, preset.defaultB, 100);
+      assert.ok(Number.isFinite(area), `Preset ${preset.label} returned non-finite integral`);
+    }
+
+    // Integral of sin(x) on [0, pi] = 2
+    assert.ok(Math.abs(simpsonIntegral('sin(x)', 0, Math.PI, 120) - 2) < 1e-5);
+
+    // 90 deg rotation -> det=1, trace=0, complex eigenvalues +-i
+    const rot = analyzeMatrix2x2({ a: 0, b: -1, c: 1, d: 0 });
+    assert.equal(rot.det, 1);
+    assert.equal(rot.trace, 0);
+    assert.equal(rot.invertible, true);
+    assert.equal(rot.eigenType, 'complex');
+    assert.ok(Math.abs(rot.eigenvalues[0].im - 1) < 1e-9);
+
+    // Singular matrix -> det=0, non-invertible, rank=1
+    const sing = analyzeMatrix2x2({ a: 1, b: 1, c: 1, d: 1 });
+    assert.equal(sing.det, 0);
+    assert.equal(sing.invertible, false);
+    assert.equal(sing.rank, 1);
+    assert.equal(sing.orientation, 'collapsed');
+
+    // Reflection -> negative det, flipped orientation
+    const flip = analyzeMatrix2x2({ a: 2, b: 0, c: 0, d: -1 });
+    assert.equal(flip.det, -2);
+    assert.equal(flip.orientation, 'flipped');
+    assert.equal(flip.eigenType, 'real-distinct');
+    assert.equal(flip.realEigenvectors.length, 2);
+
+    // Morph interpolation at t=0 returns identity, at t=1 returns A
+    const mid = interpolateMatrix({ a: 3, b: 2, c: -1, d: 5 }, 0);
+    assert.deepEqual(mid, { a: 1, b: 0, c: 0, d: 1 });
+    const end = interpolateMatrix({ a: 3, b: 2, c: -1, d: 5 }, 1);
+    assert.deepEqual(end, { a: 3, b: 2, c: -1, d: 5 });
   });
 });
 

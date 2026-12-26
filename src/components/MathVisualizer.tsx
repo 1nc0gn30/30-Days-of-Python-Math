@@ -482,7 +482,7 @@ export function MathVisualizer({ preset, day }: MathVisualizerProps) {
       ctx.font = '10px "JetBrains Mono", monospace';
       ctx.fillText(`Expected 1/6 (${Math.round(expected)})`, padL + 4, expY - 6);
 
-      const barGap = 14;
+      const barGap = cssW < 420 ? 8 : 14;
       const barW = (plotW - barGap * 7) / 6;
 
       counts.forEach((c, idx) => {
@@ -497,7 +497,8 @@ export function MathVisualizer({ preset, day }: MathVisualizerProps) {
 
         ctx.fillStyle = '#E8E6E1';
         ctx.font = '11px "JetBrains Mono", monospace';
-        ctx.fillText(`Face ${idx + 1}`, x + Math.max(0, barW / 2 - 19), cssH - 12);
+        const faceLabel = cssW < 420 ? `#${idx + 1}` : `Face ${idx + 1}`;
+        ctx.fillText(faceLabel, x + Math.max(0, barW / 2 - (cssW < 420 ? 7 : 19)), cssH - 12);
         ctx.fillStyle = 'rgba(255,255,255,0.65)';
         ctx.fillText(String(c), x + Math.max(0, barW / 2 - 12), y - 6);
       });
